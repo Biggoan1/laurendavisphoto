@@ -218,6 +218,9 @@
       <div class="col"><h3>Building <span id="c-building" class="badge">0</span></h3><div id="col-building"></div></div>
       <div class="col"><h3>Review &amp; done <span id="c-review" class="badge">0</span></h3><div id="col-review"></div></div>
     </div>
+    <div style="margin-top:16px; text-align:center">
+      <button id="refreshFeats">Refresh Board</button>
+    </div>
   </section>
 </main>
 
@@ -549,8 +552,17 @@ function card(f){
   else if(st==="failed"){ acts=`<button data-log="${f.id}">Why?</button><button data-build="${f.id}"${coderReady?"":" disabled"}>Try again</button><button class="danger" data-del="${f.id}">Delete</button>`; }
   else { acts=`<button class="danger" data-del="${f.id}">Remove</button>`; }
 
-  return `<div class="fcard"><div class="row" style="justify-content:space-between"><h4>${esc(f.title)}</h4>${badge}</div>
+  const commentsHtml = (f.comments||[]).map(c => 
+    `<div class="comment"><strong>You:</strong> ${esc(c.text)} <span class="small muted">${new Date(c.created_at).toLocaleString()}</span></div>`
+  ).join("");
+
+  return `<div class="fcard" data-id="${f.id}"><div class="row" style="justify-content:space-between"><h4>${esc(f.title)}</h4>${badge}</div>
     ${re}${f.description?`<div class="small muted">${esc(f.description)}</div>`:""}
+    <div class="comments-area">${commentsHtml}</div>
+    <div class="comment-input">
+      <input type="text" placeholder="Reply to AI coder..." class="comment-text">
+      <button class="small primary" data-reply="${f.id}">Reply</button>
+    </div>
     <div class="acts">${acts}</div></div>`;
 }
 
@@ -585,7 +597,21 @@ function wireCards(){
   root.querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>editFeature(b.dataset.edit));
   root.querySelectorAll("[data-log]").forEach(b=>b.onclick=()=>showLog(b.dataset.log));
   root.querySelectorAll("[data-diff]").forEach(b=>b.onclick=()=>showDiff(b.dataset.diff));
+  root.querySelectorAll("[data-reply]").forEach(b=>b.onclick=async()=>{
+    const fid = b.dataset.reply;
+    const input = b.parentElement.querySelector(".comment-text");
+    const text = input.value.trim();
+    if(!text) return;
+    try{
+      await api("/admin/api/features/"+fid+"/comments",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({text})});
+      input.value="";
+      toast("Reply sent");
+      loadFeatures();
+    }catch(e){ toast(e.message); }
+  });
 }
+
+$("#refreshFeats").onclick = loadFeatures;
 
 function openModal(html){ $("#modalBox").innerHTML=html; $("#modal").classList.add("open"); }
 $("#modal").onclick=e=>{ if(e.target.id==="modal") closeModal(); };

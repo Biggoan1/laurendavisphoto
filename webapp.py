@@ -838,6 +838,17 @@ import feature_coder  # noqa: E402  (local module)
 FEATURE_STATUSES = {"new", "queued", "building", "needs_review", "approved",
                     "rejected", "failed"}
 
+# Ensure feature_comment table exists
+execw("""
+CREATE TABLE IF NOT EXISTS feature_comment (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    request_id INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY(request_id) REFERENCES feature_request(id)
+)
+""")
+
 
 def _feature(fid: int) -> dict:
     rows = q("SELECT * FROM feature_request WHERE id=?", (fid,))
@@ -876,7 +887,27 @@ def get_feature(fid: int, request: Request):
     require_admin(request)
     r = _feature(fid)
     r["attempt"] = _latest_attempt(fid)
+    r["comments"] = q("SELECT * FROM feature_comment WHERE request_id=? ORDER BY created_at ASC", (fid,))
     return r
+
+
+@app.get("/admin/api/features/{fid}/comments")
+def get_feature_comments(fid: int, request: Request):
+    require_admin(request)
+    return q("SELECT * FROM feature_comment WHERE request_id=? ORDER BY created_at ASC", (fid,))
+
+
+@app.post("/admin/api/features/{fid}/comments")
+async def add_feature_comment(fid: int, request: Request):
+    require_admin(request)
+    _feature(fid)  # check existence
+    body = await request.json()
+    text = (body.get("text") or "").strip()
+    if not text:
+        raise HTTPException(400, "comment text is required")
+    insertw("INSERT INTO feature_comment(request_id, text, created_at) VALUES(?,?,?)",
+            (fid, text, now()))
+    return {"ok": True}
 
 
 def _restate_async(fid: int):
