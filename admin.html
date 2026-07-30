@@ -406,6 +406,7 @@ async function loadGalleries(){
         <input type="file" data-galfile="${g.id}" accept="image/*" multiple webkitdirectory hidden>
       </div>
       <div class="small muted" data-galstatus="${g.id}"></div>
+      <div class="gal-drop" data-galdrop="${g.id}" style="border:2px dashed var(--border);border-radius:6px;padding:12px;text-align:center;color:var(--muted);margin:8px 0;cursor:pointer;transition:background .2s">Drop photos here</div>
       <div class="pgrid">${g.photos.map(p=>`
         <div class="pcard"><img src="/admin/api/galleries/${g.id}/photo/${p.id}" loading="lazy" alt="">
           <div class="row"><button class="danger" data-gpdel="${g.id}:${p.id}" title="Remove">✕</button></div>
@@ -443,6 +444,21 @@ async function loadGalleries(){
     const [gid,pid]=b.dataset.gpdel.split(":");
     if(!confirm("Remove this photo from the gallery?")) return;
     await api("/admin/api/galleries/"+gid+"/photos/"+pid,{method:"DELETE"}); loadGalleries();
+  });
+
+  list.querySelectorAll("[data-galdrop]").forEach(zone=>{
+    const id=zone.dataset.galdrop, st=list.querySelector(`[data-galstatus="${id}"]`);
+    ["dragover","dragenter"].forEach(ev=>zone.addEventListener(ev,e=>{e.preventDefault();zone.style.background="var(--bg-hover, #f5f5f5)";zone.style.borderColor="var(--accent, #007bff)";}));
+    ["dragleave","drop"].forEach(ev=>zone.addEventListener(ev,e=>{e.preventDefault();zone.style.background="";zone.style.borderColor="var(--border, #ddd)";}));
+    zone.addEventListener("drop",async e=>{
+      e.preventDefault(); zone.style.background=""; zone.style.borderColor="var(--border, #ddd)";
+      if(!e.dataTransfer.files.length) return;
+      const fd=new FormData(); [...e.dataTransfer.files].forEach(f=>fd.append("files", f));
+      st.textContent="Uploading "+e.dataTransfer.files.length+" photo(s)…";
+      try{ const r=await api("/admin/api/galleries/"+id+"/photos",{method:"POST",body:fd});
+        st.textContent=""; toast("Uploaded "+r.uploaded.length+" ✓"); loadGalleries(); }
+      catch(err){ st.textContent="Upload failed: "+err.message; }
+    });
   });
 }
 
