@@ -94,6 +94,12 @@
          border-top-color:var(--accent); border-radius:50%; animation:sp .8s linear infinite; }
   @keyframes sp{ to{ transform:rotate(360deg); } }
 
+  /* galleries collapsible */
+  details.gal-card summary { list-style: none; }
+  details.gal-card summary::-webkit-details-marker { display: none; }
+  details.gal-card summary::after { content: "▾"; margin-left: 8px; transition: transform .2s; }
+  details.gal-card[open] summary::after { transform: rotate(90deg); }
+
   /* modal */
   .modal{ position:fixed; inset:0; background:rgba(0,0,0,.55); display:none; z-index:70;
           align-items:center; justify-content:center; padding:20px; }
@@ -386,8 +392,8 @@ async function loadGalleries(){
   const list=$("#galList");
   if(!data.galleries.length){ list.innerHTML='<div class="muted small" style="padding:8px 0">No client galleries yet — create the first one above.</div>'; return; }
   list.innerHTML = data.galleries.map(g=>`
-    <div class="card" style="margin-bottom:14px">
-      <div class="row" style="justify-content:space-between; align-items:flex-start">
+    <details class="card gal-card" style="margin-bottom:14px">
+      <summary style="cursor:pointer; list-style:none; display:flex; justify-content:space-between; align-items:flex-start; padding:4px 0">
         <div>
           <strong>${esc(g.name)}</strong> <span class="badge">${g.count} photo${g.count===1?"":"s"}</span>
           <div class="small muted">${g.event_date?esc(g.event_date)+" · ":""}Code: <strong>${esc(g.code)}</strong> · <a href="${g.url}" target="_blank">${g.url}</a></div>
@@ -397,7 +403,7 @@ async function loadGalleries(){
           <a class="btn" href="${g.url}" target="_blank">Open ↗</a>
           <button class="danger" data-galdel="${g.id}">Delete gallery</button>
         </div>
-      </div>
+      </summary>
       <label>Welcome note (optional — shown at the top of their gallery)</label>
       <textarea data-galwelcome="${g.id}" rows="2">${esc(g.welcome||"")}</textarea>
       <div class="row" style="margin-top:8px; justify-content:flex-end">
@@ -411,7 +417,7 @@ async function loadGalleries(){
         <div class="pcard"><img src="/admin/api/galleries/${g.id}/photo/${p.id}" loading="lazy" alt="">
           <div class="row"><button class="danger" data-gpdel="${g.id}:${p.id}" title="Remove">✕</button></div>
         </div>`).join("")}</div>
-    </div>`).join("");
+    </details>`).join("");
 
   const gals = Object.fromEntries(data.galleries.map(g=>[String(g.id), g]));
   list.querySelectorAll("[data-galcopy]").forEach(b=>b.onclick=async()=>{
