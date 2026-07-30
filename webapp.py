@@ -217,6 +217,9 @@ def ensure_schema():
     if not any(c["name"] == "orig_filename"
                for c in q("PRAGMA table_info(gallery_photo)")):
         execw("ALTER TABLE gallery_photo ADD COLUMN orig_filename TEXT DEFAULT ''")
+    if not any(c["name"] == "comments"
+               for c in q("PRAGMA table_info(feature_request)")):
+        execw("ALTER TABLE feature_request ADD COLUMN comments TEXT DEFAULT ''")
     for k, v in DEFAULT_CONTENT.items():
         if not q("SELECT 1 FROM content WHERE key=?", (k,)):
             execw("INSERT INTO content(key,value,updated_at) VALUES(?,?,?)",
@@ -852,6 +855,16 @@ def _latest_attempt(fid: int) -> dict:
     return rows[0] if rows else {}
 
 
+def _feature_for_ai(req: dict) -> dict:
+    comments = (req.get("comments") or "").strip()
+    if not comments:
+        return req
+    out = dict(req)
+    desc = (out.get("description") or "").strip()
+    out["description"] = (desc + "\n\nOwner follow-up replies:\n" + comments).strip()
+    return out
+
+
 @app.get("/admin/api/features/meta")
 def features_meta(request: Request):
     require_admin(request)
@@ -882,7 +895,7 @@ def get_feature(fid: int, request: Request):
 def _restate_async(fid: int):
     """Ask the model to restate the request so the owner can confirm intent."""
     try:
-        r = _feature(fid)
+        r = _feature_for_ai(_feature(fid))
         text = feature_coder.vet_request(r)
     except Exception as e:
         text = f"(couldn't reach the AI to restate this: {str(e)[:120]})"
@@ -911,6 +924,23 @@ def vet_feature(fid: int, request: Request):
     require_admin(request)
     _feature(fid)
     threading.Thread(target=_restate_async, args=(fid,), daemon=True).start()
+    return {"ok": True}
+
+
+@app.post("/admin/api/features/{fid}/reply")
+async def reply_feature(fid: int, request: Request):
+    require_admin(request)
+    r = _feature(fid)
+    body = await request.json()
+    text = (body.get("comment") or "").strip()
+    if not text:
+        raise HTTPException(400, "write a reply first")
+    entry = f"{now()} — {text}"
+    comments = ((r.get("comments") or "").strip() + "\n\n" + entry).strip()
+    execw("UPDATE feature_request SET comments=?, updated_at=? WHERE id=?",
+          (comments, now(), fid))
+    if r["status"] not in ("queued", "building"):
+        threading.Thread(target=_restate_async, args=(fid,), daemon=True).start()
     return {"ok": True}
 
 
@@ -1034,7 +1064,8 @@ def _run_build(req: dict):
 
     execw("UPDATE feature_request SET status='building', updated_at=? WHERE id=?",
           (now(), req["id"]))
-    feature_coder.run_attempt(req, aid, update, req.get("backend") or "")
+    feature_coder.run_attempt(_feature_for_ai(req), aid, update,
+                              req.get("backend") or "")
 
 
 def _queue_worker():
