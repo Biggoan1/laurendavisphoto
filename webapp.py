@@ -504,7 +504,7 @@ def gallery_photos(slug: str, request: Request):
     if not _gal_unlocked(request, slug):
         raise HTTPException(401, "unlock this gallery first")
     photos = q("SELECT id,caption,original_name,sort,w,h,orig_filename "
-               "FROM gallery_photo WHERE gallery_id=? ORDER BY sort,id", (g["id"],))
+               "FROM gallery_photo WHERE gallery_id=? ORDER BY sort, id", (g["id"],))
     for p in photos:
         p["url"] = f"/api/gallery/{slug}/photo/{p['id']}"
         p["has_orig"] = bool(p.pop("orig_filename"))
