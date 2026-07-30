@@ -403,7 +403,7 @@ async function loadGalleries(){
       <div class="row" style="margin-top:8px; justify-content:flex-end">
         <button data-galsavew="${g.id}">Save note</button>
         <button class="primary" data-galup="${g.id}">Add photos</button>
-        <input type="file" data-galfile="${g.id}" accept="image/*" multiple hidden>
+        <input type="file" data-galfile="${g.id}" accept="image/*" multiple webkitdirectory hidden>
       </div>
       <div class="small muted" data-galstatus="${g.id}"></div>
       <div class="pgrid">${g.photos.map(p=>`
