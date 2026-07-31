@@ -503,6 +503,8 @@ def gallery_photos(slug: str, request: Request):
     g = _gallery_by_slug(slug)
     if not _gal_unlocked(request, slug):
         raise HTTPException(401, "unlock this gallery first")
+    # Default sort is by date/time (oldest first), which corresponds to sort, id
+    # The client will handle re-sorting if needed, but we provide the base data
     photos = q("SELECT id,caption,original_name,sort,w,h,orig_filename "
                "FROM gallery_photo WHERE gallery_id=? ORDER BY sort, id", (g["id"],))
     for p in photos:
