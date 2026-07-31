@@ -108,10 +108,13 @@
   .lb .dls{ position:absolute; bottom:24px; left:50%; transform:translateX(-50%);
             display:flex; gap:12px; flex-wrap:wrap; justify-content:center; }
   .lb .dls a{ color:#fff; border:1px solid rgba(255,255,255,.7); padding:.6rem 1.6rem;
-              font-size:.7rem; text-transform:uppercase; letter-spacing:.26em;
-              text-decoration:none; white-space:nowrap; }
-  .lb .dls a:hover{ background:#fff; color:#1b1917; }
-</style>
+               font-size:.7rem; text-transform:uppercase; letter-spacing:.26em;
+               text-decoration:none; white-space:nowrap; }
+   .lb .dls a:hover{ background:#fff; color:#1b1917; }
+   .sort-controls { display: flex; gap: 8px; margin-bottom: 16px; justify-content: center; }
+   .sort-controls button { background: none; border: 1px solid #ccc; padding: 4px 12px; cursor: pointer; border-radius: 4px; font-size: 0.8rem; }
+   .sort-controls button.active { background: #1b1917; color: #fff; border-color: #1b1917; }
+ </style>
 </head>
 <body>
 <header class="top"><div class="wrap">
@@ -143,6 +146,10 @@
     <p class="welcome" id="galWelcome" hidden></p>
   </div>
   <div class="wrap">
+    <div class="sort-controls" id="sortControls" hidden>
+      <button class="active" data-sort="date">Date (Oldest First)</button>
+      <button data-sort="name">Name (A-Z)</button>
+    </div>
     <div class="grid" id="grid"></div>
     <div class="empty" id="galEmpty" hidden>Your photos are being prepared — check back soon.</div>
   </div>
@@ -211,16 +218,16 @@ function show(which){
   document.getElementById("signout").hidden = which !== "gallery";
 }
 
-async function loadPhotos(){
-  const g = await j(api("/photos"));
-  document.getElementById("galName").textContent = g.name;
-  document.title = g.name + " · Lauren Davis Photography";
-  if (g.event_date){ const d = document.getElementById("galDate"); d.textContent = g.event_date; d.hidden = false; }
-  if (g.welcome){ const w = document.getElementById("galWelcome"); w.textContent = g.welcome; w.hidden = false; }
+// ---- sorting ----
+const SORT_KEY = "ldp_sort";
+function getSort(){ return localStorage.getItem(SORT_KEY) || "date"; }
+function setSort(s){ localStorage.setItem(SORT_KEY, s); }
+
+function renderPhotos(photos){
   const grid = document.getElementById("grid");
   grid.innerHTML = "";
-  document.getElementById("galEmpty").hidden = g.photos.length > 0;
-  g.photos.forEach(p => {
+  document.getElementById("galEmpty").hidden = photos.length > 0;
+  photos.forEach(p => {
     const fig = document.createElement("figure");
     const img = document.createElement("img");
     img.src = p.url; img.alt = p.caption || "Photograph by Lauren Davis"; img.loading = "lazy";
@@ -234,8 +241,56 @@ async function loadPhotos(){
     fig.onclick = () => lightbox(p);
     grid.appendChild(fig);
   });
+}
+
+function applySort(){
+  const sortMode = getSort();
+  const g = window._galleryData;
+  if (!g) return;
+  
+  let sorted = [...g.photos];
+  if (sortMode === "name") {
+    sorted.sort((a, b) => (a.original_name || "").localeCompare(b.original_name || ""));
+  } else {
+    // Default: date/time (sort, id) - already ordered by server
+    sorted.sort((a, b) => (a.sort || 0) - (b.sort || 0) || a.id - b.id);
+  }
+  
+  renderPhotos(sorted);
+  
+  // Update buttons
+  document.querySelectorAll(".sort-controls button").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.sort === sortMode);
+  });
+}
+
+async function loadPhotos(){
+  const g = await j(api("/photos"));
+  window._galleryData = g;
+  document.getElementById("galName").textContent = g.name;
+  document.title = g.name + " · Lauren Davis Photography";
+  if (g.event_date){ const d = document.getElementById("galDate"); d.textContent = g.event_date; d.hidden = false; }
+  if (g.welcome){ const w = document.getElementById("galWelcome"); w.textContent = g.welcome; w.hidden = false; }
+  
+  const sortControls = document.getElementById("sortControls");
+  if (g.photos.length > 1) {
+    sortControls.hidden = false;
+  } else {
+    sortControls.hidden = true;
+  }
+  
+  applySort();
   show("gallery");
 }
+
+document.addEventListener("DOMContentLoaded", () => {
+  document.querySelectorAll(".sort-controls button").forEach(btn => {
+    btn.addEventListener("click", () => {
+      setSort(btn.dataset.sort);
+      applySort();
+    });
+  });
+});
 
 document.getElementById("gateForm").addEventListener("submit", async e => {
   e.preventDefault();
