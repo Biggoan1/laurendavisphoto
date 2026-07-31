@@ -64,7 +64,7 @@ def mail_configured() -> bool:
     """True if any email transport is set up (SMTP creds or a Resend key)."""
     return bool((SMTP_HOST and SMTP_USER and SMTP_PASS) or RESEND_API_KEY)
 
-MAX_UPLOAD = 25 * 1024 * 1024           # 25 MB per photo
+MAX_UPLOAD = 50 * 1024 * 1024           # 50 MB per photo
 MAX_EDGE = 2400                          # downscale longest side to this for web
 ALLOWED_IMG = {"image/jpeg", "image/png", "image/webp", "image/gif"}
 
