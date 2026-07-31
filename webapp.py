@@ -788,7 +788,7 @@ async def admin_gallery_upload(gid: int, request: Request,
     base = q("SELECT COALESCE(MAX(sort),0) AS m FROM gallery_photo "
              "WHERE gallery_id=?", (gid,))[0]["m"]
     saved = []
-    for i, f in enumerate(files, 1):
+    for i, f in enumerate(files):
         raw = await f.read()
         if len(raw) > MAX_UPLOAD:
             raise HTTPException(413, f"{f.filename} exceeds 25 MB")

@@ -322,6 +322,17 @@ async function upload(files){
   fileInput.value="";
 }
 
+async function uploadGalleryPhotos(files){
+  if(!files||!files.length) return;
+  const fd=new FormData();
+  [...files].forEach(f=>fd.append("files", f));
+  const gid = $("#currentGalleryId").value;
+  $("#uploadStatus").textContent = "Uploading "+files.length+" photo(s)…";
+  try{ const r=await api("/admin/api/galleries/"+gid+"/photos",{method:"POST",body:fd}); $("#uploadStatus").textContent="Uploaded "+r.uploaded.length+" ✓"; loadGalleryPhotos(); }
+  catch(e){ $("#uploadStatus").textContent="Upload failed: "+e.message; }
+  fileInput.value="";
+}
+
 async function loadPhotos(){
   const photos = await api("/api/photos");
   const g=$("#photoGrid"); g.innerHTML="";
