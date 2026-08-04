@@ -263,6 +263,14 @@ def admin_page(request: Request):
     return _page("admin.html")
 
 
+@app.get("/forge-panel.js")
+def forge_panel_js():
+    p = APP_DIR / "forge-panel.js"
+    if not p.exists():
+        raise HTTPException(404)
+    return FileResponse(p, media_type="application/javascript")
+
+
 @app.get("/healthz")
 def healthz():
     return {"ok": True}
@@ -837,6 +845,42 @@ def admin_delete_gallery_photo(gid: int, pid: int, request: Request):
 # ---------------------------------------------------------------- admin: feature board
 import feature_coder  # noqa: E402  (local module)
 
+# ---- central FAFO Forge relay + status mirror (replaces the local build board) ----
+CODEFORGE_SSH = os.environ.get("CODEFORGE_SSH") or "root@10.100.0.74"
+CODEFORGE_KEY = os.environ.get("CODEFORGE_KEY") or "/root/.ssh/codeforge_intake"
+CODEFORGE_SLUG = os.environ.get("CODEFORGE_SLUG") or "lauren-davis-photography"
+
+
+def _forge_call(action, extra=None):
+    import subprocess as _sp
+    payload = {"action": action, "project": CODEFORGE_SLUG}
+    if extra:
+        payload.update(extra)
+    r = _sp.run(["ssh", "-i", CODEFORGE_KEY, "-o", "BatchMode=yes",
+                 "-o", "StrictHostKeyChecking=accept-new", "-o", "ConnectTimeout=10", CODEFORGE_SSH],
+                input=json.dumps(payload), capture_output=True, text=True, timeout=25)
+    return json.loads(r.stdout or "{}")
+
+
+def _forge_map(f):
+    f = dict(f or {})
+    f["description"] = f.get("detail") or ""
+    f.setdefault("page", "")
+    f["attempt"] = {"log": f.get("log") or "", "diff": f.get("diffstat") or "", "status": f.get("status") or ""}
+    f["attempt_status"] = f.get("status") or ""
+    f["has_diff"] = bool(f.get("diffstat"))
+    return f
+
+
+def _forge_list():
+    try:
+        j = _forge_call("list")
+        return [_forge_map(x) for x in (j.get("features") or [])]
+    except Exception:
+        return []
+
+
+
 FEATURE_STATUSES = {"new", "queued", "building", "needs_review", "approved",
                     "rejected", "failed"}
 
@@ -863,22 +907,18 @@ def features_meta(request: Request):
 @app.get("/admin/api/features")
 def list_features(request: Request):
     require_admin(request)
-    out = []
-    for r in q("SELECT * FROM feature_request ORDER BY id DESC"):
-        a = _latest_attempt(r["id"])
-        r["attempt_status"] = a.get("status", "")
-        r["has_diff"] = bool(a.get("diff"))
-        out.append(r)
-    qn = q("SELECT COUNT(*) AS n FROM feature_request WHERE status='queued'")[0]["n"]
-    return {"features": out, "building": feature_coder.busy(), "queued": qn}
+    feats = _forge_list()
+    return {"features": feats, "building": False,
+            "queued": sum(1 for f in feats if f.get("status") == "queued")}
 
 
 @app.get("/admin/api/features/{fid}")
 def get_feature(fid: int, request: Request):
     require_admin(request)
-    r = _feature(fid)
-    r["attempt"] = _latest_attempt(fid)
-    return r
+    for x in _forge_list():
+        if str(x.get("id")) == str(fid):
+            return x
+    raise HTTPException(404)
 
 
 def _restate_async(fid: int):
@@ -899,13 +939,19 @@ async def create_feature(request: Request):
     title = (body.get("title") or "").strip()
     if not title:
         raise HTTPException(400, "a title is required")
-    fid = insertw(
-        "INSERT INTO feature_request(title,description,page,status,created_at,updated_at)"
-        " VALUES(?,?,?,'new',?,?)",
-        (title[:200], (body.get("description") or "").strip(),
-         (body.get("page") or "").strip()[:60], now(), now()))
-    threading.Thread(target=_restate_async, args=(fid,), daemon=True).start()
-    return {"id": fid}
+    detail = (body.get("detail") or body.get("description") or "").strip()
+    page = (body.get("page") or "").strip()
+    if page:
+        detail = (detail + "\n\n[target: " + page + "]").strip()
+    try:
+        resp = _forge_call("submit", {"title": title[:200], "detail": detail,
+                                      "requested_by": (body.get("requested_by") or "").strip()})
+        fid = (resp.get("feature") or {}).get("id")
+        if not fid:
+            raise RuntimeError((resp.get("error") or "no id from Forge"))
+        return {"id": fid, "forge": True}
+    except Exception as e:
+        raise HTTPException(502, "couldn't reach the Forge: " + str(e)[:150])
 
 
 @app.post("/admin/api/features/{fid}/vet")

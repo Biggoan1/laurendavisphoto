@@ -197,33 +197,15 @@
 
   <!-- REQUESTS -->
   <section class="panel" id="tab-requests">
-    <div class="card" style="margin-bottom:16px">
-      <div class="row" style="justify-content:space-between">
-        <div><strong>Ask the AI to build something</strong>
-          <div class="small muted" id="coderStatus">Checking the builder…</div></div>
-      </div>
-      <label>What would you like changed or added?</label>
-      <input id="reqTitle" placeholder="e.g. Add a page for wedding packages">
-      <label>Any details (optional)</label>
-      <textarea id="reqDesc" placeholder="Describe it the way you'd explain it to a friend. Colors, wording, where it should go…"></textarea>
-      <div class="row" style="margin-top:10px; justify-content:flex-end">
-        <button class="primary" id="addReq">Add request</button>
-      </div>
-      <div class="small muted" style="margin-top:6px">The AI builds one request at a time so it never gets overloaded. You'll review every change before it goes live.</div>
-    </div>
-
-    <div class="board">
-      <div class="col"><h3>Ideas <span id="c-new" class="badge">0</span></h3><div id="col-new"></div></div>
-      <div class="col"><h3>Queued <span id="c-queued" class="badge">0</span></h3><div id="col-queued"></div></div>
-      <div class="col"><h3>Building <span id="c-building" class="badge">0</span></h3><div id="col-building"></div></div>
-      <div class="col"><h3>Review &amp; done <span id="c-review" class="badge">0</span></h3><div id="col-review"></div></div>
-    </div>
+    <div class="small muted" style="margin-bottom:12px">Requests are built &amp; reviewed by the central <strong>FAFO Forge</strong> — a reviewer validates each change before it goes live.</div>
+    <div id="forge-panel"></div>
   </section>
 </main>
 
 <div class="toast" id="toast"></div>
 <div class="modal" id="modal"><div class="box" id="modalBox"></div></div>
 
+<script src="/forge-panel.js"></script>
 <script>
 const $ = s => document.querySelector(s);
 const root = document.documentElement;
@@ -530,14 +512,7 @@ async function loadMeta(){
     else { coderReady=false; $("#coderStatus").innerHTML='⚠ Builder offline'+(b&&b.detail?' — '+b.detail:'')+'. You can still add requests; queue them when it\'s back.'; }
   }catch(e){ $("#coderStatus").textContent="Couldn't check the builder."; }
 }
-$("#addReq").onclick = async ()=>{
-  const title=$("#reqTitle").value.trim(); if(!title){ toast("Give it a short title"); return; }
-  try{
-    await api("/admin/api/features",{method:"POST",headers:{"content-type":"application/json"},
-      body:JSON.stringify({title, description:$("#reqDesc").value.trim()})});
-    $("#reqTitle").value=""; $("#reqDesc").value=""; toast("Added — the AI is reading it…"); loadFeatures();
-  }catch(e){ toast("Failed: "+e.message); }
-};
+// (request form + board moved into the shared ForgePanel widget)
 
 function esc(s){ return (s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
 function card(f){
@@ -565,27 +540,12 @@ function card(f){
     <div class="acts">${acts}</div></div>`;
 }
 
+let forgePanel=null;
 async function loadFeatures(){
-  await loadMeta();
-  let data; try{ data = await api("/admin/api/features"); }catch(e){ return; }
-  const cols={new:[],queued:[],building:[],review:[]};
-  data.features.forEach(f=>{
-    if(f.status==="new") cols.new.push(f);
-    else if(f.status==="queued") cols.queued.push(f);
-    else if(f.status==="building") cols.building.push(f);
-    else cols.review.push(f); // needs_review, approved, rejected, failed
-  });
-  $("#col-new").innerHTML = cols.new.map(card).join("")||'<div class="muted small">No ideas yet.</div>';
-  $("#col-queued").innerHTML = cols.queued.map(card).join("")||'<div class="muted small">—</div>';
-  $("#col-building").innerHTML = cols.building.map(card).join("")||'<div class="muted small">Idle.</div>';
-  $("#col-review").innerHTML = cols.review.map(card).join("")||'<div class="muted small">—</div>';
-  ["new","queued","building","review"].forEach(k=>$("#c-"+k).textContent=cols[k].length);
-  wireCards();
-
-  // auto-refresh while anything is active
-  const active = data.features.some(f=>["queued","building"].includes(f.status)) || data.building;
-  clearTimeout(featTimer);
-  if($("#tab-requests").classList.contains("active")) featTimer=setTimeout(loadFeatures, active?3000:9000);
+  const host=$("#forge-panel"); if(!host) return;
+  if(!window.ForgePanel){ host.innerHTML='<p class="muted small">Forge panel unavailable. <a href="https://coder.fafolab.net" target="_blank" rel="noopener">Open the Forge \u2192</a></p>'; return; }
+  if(forgePanel){ forgePanel.refresh(); return; }
+  forgePanel=window.ForgePanel.mount({ el:"#forge-panel", base:"/admin/api/features", forgeUrl:"https://coder.fafolab.net", canRequest:true, project:"lauren-davis-photography" });
 }
 
 function wireCards(){
