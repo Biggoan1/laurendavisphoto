@@ -16,6 +16,11 @@ services:
       - SITE_DATA=/data
       - SITE_REPO=/app
       - ADMIN_EMAILS=${ADMIN_EMAILS}
+      # Cloudflare Access JWT verification (defense-in-depth for /admin)
+      - CF_ACCESS_TEAM_DOMAIN=${CF_ACCESS_TEAM_DOMAIN:-}
+      - CF_ACCESS_AUD=${CF_ACCESS_AUD:-}
+      - ADMIN_STRICT_JWT=${ADMIN_STRICT_JWT:-0}
+      - ADMIN_ALLOW_LOCAL=${ADMIN_ALLOW_LOCAL:-1}
       - FEATURE_CODERS=${FEATURE_CODERS:-qwen}
       - FEATURE_CODER_URL=${FEATURE_CODER_URL:-http://10.100.0.13:8080/v1/chat/completions}
       - FEATURE_CODER_MODEL=${FEATURE_CODER_MODEL:-qwen3.6-35b}

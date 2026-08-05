@@ -35,6 +35,40 @@ ADMIN_EMAILS = {e.strip().lower()
                 for e in os.environ.get("ADMIN_EMAILS", "").split(",") if e.strip()}
 RUN_QUEUE_WORKER = os.environ.get("SITE_QUEUE_WORKER", "1") != "0"
 
+# ---- Cloudflare Access JWT verification (defense-in-depth for /admin) --------
+# The edge already gates /admin, but verifying the signed Access JWT here means a
+# spoofed/absent identity header can never grant admin. Staged rollout: with
+# ADMIN_STRICT_JWT off (default) a failed/absent JWT falls back to the CF-set
+# header / LAN break-glass so no one is locked out; flip ADMIN_STRICT_JWT=1 once
+# /admin/api/me shows "via":"jwt" to fail closed.
+CF_ACCESS_TEAM_DOMAIN = os.environ.get("CF_ACCESS_TEAM_DOMAIN", "").strip()   # e.g. peace22.cloudflareaccess.com
+CF_ACCESS_AUD = os.environ.get("CF_ACCESS_AUD", "").strip()                    # the Access app's AUD tag
+ADMIN_STRICT_JWT = os.environ.get("ADMIN_STRICT_JWT", "0") == "1"
+ADMIN_ALLOW_LOCAL = os.environ.get("ADMIN_ALLOW_LOCAL", "1") != "0"
+_jwk_client = None
+
+
+def _cf_jwks():
+    global _jwk_client
+    if _jwk_client is None and CF_ACCESS_TEAM_DOMAIN:
+        from jwt import PyJWKClient
+        _jwk_client = PyJWKClient(f"https://{CF_ACCESS_TEAM_DOMAIN}/cdn-cgi/access/certs")
+    return _jwk_client
+
+
+def verify_cf_access_jwt(token: str):
+    """Return the verified JWT claims, or None if it can't be validated."""
+    if not token or not (CF_ACCESS_AUD and CF_ACCESS_TEAM_DOMAIN):
+        return None
+    try:
+        import jwt as _pyjwt
+        key = _cf_jwks().get_signing_key_from_jwt(token).key
+        return _pyjwt.decode(token, key, algorithms=["RS256"],
+                             audience=CF_ACCESS_AUD,
+                             issuer=f"https://{CF_ACCESS_TEAM_DOMAIN}")
+    except Exception:
+        return None
+
 # Contact-form email delivery. Two transports, both stdlib (no extra dep, no
 # image rebuild): SMTP (Gmail/iCloud/any — preferred when configured) and the
 # Resend HTTPS API (fallback). If neither is configured the form still works:
@@ -227,6 +261,23 @@ ensure_schema()
 
 app = FastAPI(title="Lauren Davis Photography")
 
+
+@app.middleware("http")
+async def _security_headers(request: Request, call_next):
+    resp = await call_next(request)
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    resp.headers["X-Frame-Options"] = "DENY"
+    resp.headers["Referrer-Policy"] = "same-origin"
+    resp.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    resp.headers.setdefault(
+        "Content-Security-Policy",
+        "default-src 'self'; img-src 'self' data:; "
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+        "font-src 'self' https://fonts.gstatic.com; "
+        "script-src 'self' 'unsafe-inline'; connect-src 'self'; "
+        "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'")
+    return resp
+
 # ---------------------------------------------------------------- auth
 def viewer_email(request: Request) -> str:
     """Cloudflare Access injects the verified identity on the tunnel path."""
@@ -234,13 +285,32 @@ def viewer_email(request: Request) -> str:
 
 
 def require_admin(request: Request) -> str:
-    """Cloudflare Access is the real gate at the edge (on /admin). This is
-    defense-in-depth: if an allow-list is configured AND Access identified the
-    user, enforce membership. On the trusted LAN (no Access header) we allow, so
-    the owner can reach admin directly by IP if the tunnel is down."""
-    email = viewer_email(request)
+    """Admin identity. Cloudflare Access gates /admin at the edge; here we verify
+    the signed Access JWT (defense-in-depth) so a spoofed or absent identity
+    header can't grant admin. Staged: with ADMIN_STRICT_JWT off (default) a
+    failed/absent JWT falls back to the CF-set header / LAN break-glass so nobody
+    is locked out; set ADMIN_STRICT_JWT=1 to fail closed once verification is
+    confirmed working (see /admin/api/me -> "via":"jwt")."""
+    tok = request.headers.get("Cf-Access-Jwt-Assertion", "")
+    if tok:
+        claims = verify_cf_access_jwt(tok)
+        if claims:
+            email, via = (claims.get("email") or "").lower(), "jwt"
+        elif ADMIN_STRICT_JWT:
+            raise HTTPException(403, "invalid Cloudflare Access token")
+        else:
+            email, via = viewer_email(request), "header"   # not strict yet — trust the CF-set header
+    else:
+        if ADMIN_STRICT_JWT and not ADMIN_ALLOW_LOCAL:
+            raise HTTPException(403, "admin requires Cloudflare Access")
+        hdr = viewer_email(request)
+        email, via = hdr, ("header" if hdr else "local")
     if ADMIN_EMAILS and email and email not in ADMIN_EMAILS:
         raise HTTPException(403, f"{email} is not on the admin allow-list")
+    try:
+        request.state.admin_via = via
+    except Exception:
+        pass
     return email or "local"
 
 
@@ -495,7 +565,7 @@ async def gallery_unlock(slug: str, request: Request):
         raise HTTPException(403, "That code doesn't match — check the note from Lauren.")
     resp = JSONResponse({"ok": True})
     resp.set_cookie(f"gal_{slug}", _gal_token(slug), max_age=GAL_TTL,
-                    httponly=True, samesite="lax")
+                    httponly=True, samesite="lax", secure=True)
     return resp
 
 
@@ -550,7 +620,8 @@ def gallery_photo(slug: str, pid: int, request: Request,
 @app.get("/admin/api/me")
 def admin_me(request: Request):
     email = require_admin(request)
-    return {"email": email, "allow_list": sorted(ADMIN_EMAILS)}
+    return {"email": email, "via": getattr(request.state, "admin_via", "?"),
+            "allow_list": sorted(ADMIN_EMAILS)}
 
 
 # ---------------------------------------------------------------- admin: content
