@@ -294,16 +294,23 @@ drop.onclick=()=>fileInput.click();
 drop.addEventListener("drop",e=>upload(e.dataTransfer.files));
 fileInput.onchange=()=>upload(fileInput.files);
 
+let uploadsInFlight = 0;
+window.addEventListener("beforeunload", e => { if (uploadsInFlight > 0) { e.preventDefault(); e.returnValue = ""; } });
+
 async function upload(files){
   if(!files||!files.length) return;
   const list=[...files], section=$("#uploadSection").value;
   let done=0, failed=0;
-  for(const f of list){
-    $("#uploadStatus").textContent = "Uploading "+(done+failed+1)+"/"+list.length+" — "+f.name+"…";
-    const fd=new FormData(); fd.append("section", section); fd.append("files", f);
-    try{ const r=await api("/admin/api/photos",{method:"POST",body:fd}); done+=r.uploaded.length; }
-    catch(e){ failed++; }
-  }
+  uploadsInFlight++;
+  try{
+    for(const f of list){
+      $("#uploadStatus").textContent = "Uploading "+(done+failed+1)+"/"+list.length+" — "+f.name+"… (keep this tab open)";
+      const fd=new FormData(); fd.append("section", section); fd.append("files", f);
+      try{ const r=await api("/admin/api/photos",{method:"POST",body:fd}); done+=r.uploaded.length; }
+      catch(e){ failed++; }
+      if(done && done % 20 === 0) loadPhotos();
+    }
+  } finally { uploadsInFlight--; }
   $("#uploadStatus").textContent = failed ? ("Uploaded "+done+" ✓ — "+failed+" failed, try those again") : ("Uploaded "+done+" ✓");
   loadPhotos();
   fileInput.value="";
@@ -313,12 +320,16 @@ async function uploadGalleryPhotos(files){
   if(!files||!files.length) return;
   const list=[...files], gid = $("#currentGalleryId").value;
   let done=0, failed=0;
-  for(const f of list){
-    $("#uploadStatus").textContent = "Uploading "+(done+failed+1)+"/"+list.length+" — "+f.name+"…";
-    const fd=new FormData(); fd.append("files", f);
-    try{ const r=await api("/admin/api/galleries/"+gid+"/photos",{method:"POST",body:fd}); done+=r.uploaded.length; }
-    catch(e){ failed++; }
-  }
+  uploadsInFlight++;
+  try{
+    for(const f of list){
+      $("#uploadStatus").textContent = "Uploading "+(done+failed+1)+"/"+list.length+" — "+f.name+"… (keep this tab open)";
+      const fd=new FormData(); fd.append("files", f);
+      try{ const r=await api("/admin/api/galleries/"+gid+"/photos",{method:"POST",body:fd}); done+=r.uploaded.length; }
+      catch(e){ failed++; }
+      if(done && done % 20 === 0) loadGalleryPhotos();
+    }
+  } finally { uploadsInFlight--; }
   $("#uploadStatus").textContent = failed ? ("Uploaded "+done+" ✓ — "+failed+" failed, try those again") : ("Uploaded "+done+" ✓");
   loadGalleryPhotos();
   fileInput.value="";
