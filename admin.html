@@ -296,22 +296,31 @@ fileInput.onchange=()=>upload(fileInput.files);
 
 async function upload(files){
   if(!files||!files.length) return;
-  const fd=new FormData(); fd.append("section", $("#uploadSection").value);
-  [...files].forEach(f=>fd.append("files", f));
-  $("#uploadStatus").textContent = "Uploading "+files.length+" photo(s)…";
-  try{ const r=await api("/admin/api/photos",{method:"POST",body:fd}); $("#uploadStatus").textContent="Uploaded "+r.uploaded.length+" ✓"; loadPhotos(); }
-  catch(e){ $("#uploadStatus").textContent="Upload failed: "+e.message; }
+  const list=[...files], section=$("#uploadSection").value;
+  let done=0, failed=0;
+  for(const f of list){
+    $("#uploadStatus").textContent = "Uploading "+(done+failed+1)+"/"+list.length+" — "+f.name+"…";
+    const fd=new FormData(); fd.append("section", section); fd.append("files", f);
+    try{ const r=await api("/admin/api/photos",{method:"POST",body:fd}); done+=r.uploaded.length; }
+    catch(e){ failed++; }
+  }
+  $("#uploadStatus").textContent = failed ? ("Uploaded "+done+" ✓ — "+failed+" failed, try those again") : ("Uploaded "+done+" ✓");
+  loadPhotos();
   fileInput.value="";
 }
 
 async function uploadGalleryPhotos(files){
   if(!files||!files.length) return;
-  const fd=new FormData();
-  [...files].forEach(f=>fd.append("files", f));
-  const gid = $("#currentGalleryId").value;
-  $("#uploadStatus").textContent = "Uploading "+files.length+" photo(s)…";
-  try{ const r=await api("/admin/api/galleries/"+gid+"/photos",{method:"POST",body:fd}); $("#uploadStatus").textContent="Uploaded "+r.uploaded.length+" ✓"; loadGalleryPhotos(); }
-  catch(e){ $("#uploadStatus").textContent="Upload failed: "+e.message; }
+  const list=[...files], gid = $("#currentGalleryId").value;
+  let done=0, failed=0;
+  for(const f of list){
+    $("#uploadStatus").textContent = "Uploading "+(done+failed+1)+"/"+list.length+" — "+f.name+"…";
+    const fd=new FormData(); fd.append("files", f);
+    try{ const r=await api("/admin/api/galleries/"+gid+"/photos",{method:"POST",body:fd}); done+=r.uploaded.length; }
+    catch(e){ failed++; }
+  }
+  $("#uploadStatus").textContent = failed ? ("Uploaded "+done+" ✓ — "+failed+" failed, try those again") : ("Uploaded "+done+" ✓");
+  loadGalleryPhotos();
   fileInput.value="";
 }
 
