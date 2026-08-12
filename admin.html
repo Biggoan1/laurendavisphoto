@@ -158,8 +158,8 @@
           </select>
         </div>
       </div>
-      <div class="drop" id="drop">Drag photos or a folder here, or click to choose. (JPG, PNG, WEBP · up to 50 MB each)
-        <input type="file" id="fileInput" accept="image/*" multiple webkitdirectory hidden>
+      <div class="drop" id="drop">Drag photos here, or click to choose (select multiple). (JPG, PNG, WEBP · up to 50 MB each)
+        <input type="file" id="fileInput" accept="image/*" multiple hidden>
       </div>
       <div id="uploadStatus" class="small muted" style="margin-top:8px"></div>
       <div class="pgrid" id="photoGrid"></div>
@@ -205,7 +205,7 @@
 <div class="toast" id="toast"></div>
 <div class="modal" id="modal"><div class="box" id="modalBox"></div></div>
 
-<script src="/forge-panel.js"></script>
+<script src="/forge-panel.js?v=20260812"></script>
 <script>
 const $ = s => document.querySelector(s);
 const root = document.documentElement;
@@ -402,7 +402,7 @@ async function loadGalleries(){
       <div class="row" style="margin-top:8px; justify-content:flex-end">
         <button data-galsavew="${g.id}">Save note</button>
         <button class="primary" data-galup="${g.id}">Add photos</button>
-        <input type="file" data-galfile="${g.id}" accept="image/*" multiple webkitdirectory hidden>
+        <input type="file" data-galfile="${g.id}" accept="image/*" multiple hidden>
       </div>
       <div class="small muted" data-galstatus="${g.id}"></div>
       <div class="gal-drop" data-galdrop="${g.id}" style="border:2px dashed var(--border);border-radius:6px;padding:12px;text-align:center;color:var(--muted);margin:8px 0;cursor:pointer;transition:background .2s">Drop photos here</div>
@@ -543,9 +543,9 @@ function card(f){
 let forgePanel=null;
 async function loadFeatures(){
   const host=$("#forge-panel"); if(!host) return;
-  if(!window.ForgePanel){ host.innerHTML='<p class="muted small">Forge panel unavailable. <a href="https://coder.fafolab.net" target="_blank" rel="noopener">Open the Forge \u2192</a></p>'; return; }
+  if(!window.ForgePanel){ host.innerHTML='<p class="muted small">Forge panel unavailable.</p>'; return; }
   if(forgePanel){ forgePanel.refresh(); return; }
-  forgePanel=window.ForgePanel.mount({ el:"#forge-panel", base:"/admin/api/features", forgeUrl:"https://coder.fafolab.net", canRequest:true, project:"lauren-davis-photography" });
+  forgePanel=window.ForgePanel.mount({ el:"#forge-panel", base:"/admin/api/features", canRequest:true, project:"lauren-davis-photography" });
 }
 
 function wireCards(){

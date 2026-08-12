@@ -30,7 +30,7 @@
     var host = typeof opts.el === "string" ? document.querySelector(opts.el) : opts.el;
     if (!host) return;
     var base = opts.base || "/api/features";
-    var forgeUrl = opts.forgeUrl || "https://coder.fafolab.net";
+    var forgeUrl = opts.forgeUrl || "";
     var canRequest = opts.canRequest !== false;
     var pageOptions = opts.pageOptions || null;
     var poll = null, sig = "", detailId = null, detailPoll = null;
@@ -40,7 +40,7 @@
       '<div class="fp-bar">' +
         (canRequest ? '<button class="fp-btn" data-fp="new">+ Request a feature</button>'
                     : '<span class="fp-hint">Only managers can request features.</span>') +
-        '<a class="fp-btn fp-ghost" href="' + esc(forgeUrl) + '" target="_blank" rel="noopener">Open the Forge →</a>' +
+        (forgeUrl ? '<a class="fp-btn fp-ghost" href="' + esc(forgeUrl) + '" target="_blank" rel="noopener">Open the Forge →</a>' : "") +
         '<span class="fp-hint fp-auto">· auto-refreshing</span>' +
       '</div>' +
       '<div class="fp-list"><div class="fp-hint">Loading…</div></div>' +
@@ -104,8 +104,8 @@
       api(base + "/" + id).then(function (r) {
         var f = one(r); if (detailId !== id) return;
         var reviewed = f.review && f.review.indexOf("✅") === 0;
-        var onForge = '<a class="fp-btn fp-ghost fp-sm" href="' + esc(forgeUrl) + '" target="_blank" rel="noopener">' +
-          (f.status === "needs_review" ? "Review &amp; approve on the Forge →" : "Open on the Forge →") + "</a>";
+        var onForge = forgeUrl ? '<a class="fp-btn fp-ghost fp-sm" href="' + esc(forgeUrl) + '" target="_blank" rel="noopener">' +
+          (f.status === "needs_review" ? "Review &amp; approve on the Forge →" : "Open on the Forge →") + "</a>" : "";
         modal('Feature #' + f.id,
           '<div class="fp-dh">' + badge(f.status) + "<b>" + esc(f.title) + "</b></div>" +
           (detailOf(f) ? '<div class="fp-desc">' + esc(detailOf(f)) + "</div>" : "") +
@@ -114,7 +114,7 @@
           (restateOf(f) ? '<div class="fp-vet"><b>🤖 The AI’s understanding</b><div>' + esc(restateOf(f)) + "</div></div>"
             : (f.status === "new" ? '<div class="fp-hint" style="margin-top:8px">🤖 restating your request…</div>' : "")) +
           (f.review ? '<div class="fp-review ' + (reviewed ? "fp-ok" : "fp-hold") + '"><b>' + (reviewed ? "✅ Reviewer" : "⚠️ Reviewer — held") + '</b><div>' + esc(f.review) + "</div></div>" : "") +
-          '<div class="fp-acts">' + onForge + '<span class="fp-hint">Review, build &amp; approval happen on the Forge.</span></div>' +
+          (onForge ? '<div class="fp-acts">' + onForge + '<span class="fp-hint">Review, build &amp; approval happen on the Forge.</span></div>' : "") +
           '<div class="fp-hint" style="margin-top:6px">branch ' + esc(f.branch || "—") + "</div>" +
           (f.diffstat ? '<pre class="fp-log" id="fp_diff">' + esc(f.diffstat) + "</pre>" : "") +
           (f.log ? '<pre class="fp-log" id="fp_log">' + esc(f.log) + "</pre>" : ""));
